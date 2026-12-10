@@ -48,22 +48,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          eval "$(python3 - <<'PY'
-          import pathlib, re
-          text = pathlib.Path("scripts/fetch-engine.sh").read_text()
-          ver = re.search(r'ENGINE_VERSION="\$\{ENGINE_VERSION:-([^}]+)\}"', text).group(1)
-          rel = re.search(r'ENGINE_RELEASE="\$\{ENGINE_RELEASE:-([^}]+)\}"', text).group(1).replace("${ENGINE_VERSION}", ver)
-          print(f'ENGINE_RELEASE="{rel}"')
-          PY
-          )"
-          URL="https://github.com/VictorKildahl/cra/releases/download/${ENGINE_RELEASE}/cra_framework_arm64.tar.xz"
+          eval "$(grep -E "^(ENGINE_VERSION|ENGINE_RELEASE|CPU|URL)=" scripts/fetch-engine.sh)"
           if [ -d "vendor/engine/Cra Framework.framework" ] && [ "$(cat vendor/engine/.cra-source 2>/dev/null)" = "$URL" ]; then
             exit 0
           fi
           rm -rf vendor/engine-download vendor/engine
           mkdir -p vendor/engine-download vendor/engine
           for attempt in 1 2 3; do
-            if gh release download "$ENGINE_RELEASE" -R VictorKildahl/cra -p "cra_framework_arm64.tar.xz" -O vendor/engine-download/engine.tar.xz --clobber; then
+            if gh release download "$ENGINE_RELEASE" -R VictorKildahl/cra -p "cra_framework_${CPU}.tar.xz" -O vendor/engine-download/engine.tar.xz --clobber; then
               break
             fi
             [ "$attempt" -lt 3 ] || exit 1
