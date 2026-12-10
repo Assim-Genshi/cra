@@ -36,10 +36,43 @@ jobs:
           xcodebuild -version
 
       - name: Cache the engine
+        id: engine-cache
         uses: actions/cache@v6
         with:
           path: vendor/engine
           key: engine-${{ runner.arch }}-${{ hashFiles('scripts/fetch-engine.sh') }}
+
+      - name: Fetch engine (authenticated)
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          eval "$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("scripts/fetch-engine.sh").read_text()
+          ver = re.search(r'ENGINE_VERSION="\$\{ENGINE_VERSION:-([^}]+)\}"', text).group(1)
+          rel = re.search(r'ENGINE_RELEASE="\$\{ENGINE_RELEASE:-([^}]+)\}"', text).group(1).replace("${ENGINE_VERSION}", ver)
+          print(f'ENGINE_RELEASE="{rel}"')
+          PY
+          )"
+          URL="https://github.com/VictorKildahl/cra/releases/download/${ENGINE_RELEASE}/cra_framework_arm64.tar.xz"
+          if [ -d "vendor/engine/Cra Framework.framework" ] && [ "$(cat vendor/engine/.cra-source 2>/dev/null)" = "$URL" ]; then
+            exit 0
+          fi
+          rm -rf vendor/engine-download vendor/engine
+          mkdir -p vendor/engine-download vendor/engine
+          for attempt in 1 2 3; do
+            if gh release download "$ENGINE_RELEASE" -R VictorKildahl/cra -p "cra_framework_arm64.tar.xz" -O vendor/engine-download/engine.tar.xz --clobber; then
+              break
+            fi
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep $((attempt * 5))
+          done
+          tar -xJf vendor/engine-download/engine.tar.xz -C vendor/engine-download
+          mv "vendor/engine-download/Cra Framework.framework" vendor/engine/
+          rm -rf vendor/engine-download
+          echo "$URL" > vendor/engine/.cra-source
 
       - name: Cache Sparkle
         uses: actions/cache@v6
