@@ -313,12 +313,13 @@ enum PolicyTests {
     }
 
     private static func featureFlags() {
-        expect(FeatureFlags(parsing: "").backdrop == .layer, "the calibrated backdrop layer is the default")
+        expect(FeatureFlags(parsing: "").backdrop == .material, "the native NSVisualEffectView material is the default")
+        expect(FeatureFlags(parsing: "backdrop=layer").backdrop == .layer, "CRA_FLAGS picks the calibrated backdrop layer")
         expect(FeatureFlags(parsing: "backdrop=material").backdrop == .material, "CRA_FLAGS picks the material path")
-        expect(FeatureFlags(parsing: "x=1&backdrop=material&y").backdrop == .material, "other keys around it are ignored")
-        expect(FeatureFlags(parsing: "backdrop=glass").backdrop == .layer && FeatureFlags(parsing: "backdrop").backdrop == .layer,
+        expect(FeatureFlags(parsing: "x=1&backdrop=layer&y").backdrop == .layer, "other keys around it are ignored")
+        expect(FeatureFlags(parsing: "backdrop=glass").backdrop == .material && FeatureFlags(parsing: "backdrop").backdrop == .material,
                "an unknown value or a bare key keeps the default")
-        expect(FeatureFlags(parsing: "backdrop=material").summary == "backdrop=material sidebarSlide=live", "the log line names the paths")
+        expect(FeatureFlags(parsing: "backdrop=layer").summary == "backdrop=layer sidebarSlide=live", "the log line names the paths")
         // #613: ⌘S resizes the page as the sidebar slides, as Arc does; frozen keeps #317's page sized up front.
         expect(FeatureFlags(parsing: "").sidebarSlide == .live, "the sidebar's slide resizes the page live by default (Arc's)")
         expect(FeatureFlags(parsing: "sidebarSlide=frozen&backdrop=material").sidebarSlide == .frozen, "CRA_FLAGS picks the frozen slide")

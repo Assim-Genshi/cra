@@ -167,6 +167,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         super.init(window: window)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = true
         window.minSize = NSSize(width: 640, height: 420)
         window.isReleasedWhenClosed = false
@@ -229,7 +230,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Tab (with Full Keyboard Access) goes through the views there are now: toolbars come and go with
         // the cards, and their buttons with the page (ToolbarKeyboard).
         window.autorecalculatesKeyViewLoop = true
-        window.backgroundColor = NSColor(palette.gradientColors.first ?? .gray)
+        window.backgroundColor = palette.vibrant ? .windowBackgroundColor : NSColor(palette.gradientColors.first ?? .gray)
 
         browsers = BrowserManager(store: store, favicons: app.favicons, container: shell.parkingView, clock: app.composition.clock)
         // What extensions set for a tab (chrome.action.setIcon with tabId) went with its page.

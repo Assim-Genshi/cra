@@ -5,15 +5,15 @@ import Foundation
 /// CRA_FLAGS="backdrop=material&sidebarSlide=frozen" sets them for a test instance; the log names the choice once.
 struct FeatureFlags: Equatable {
     enum Backdrop: String { case layer, material }
-    /// `layer`: the sidebar's behind-window blur is a CABackdropLayer with Core Animation's
-    /// private gaussian CAFilter (ShellView), calibrated against Arc; it falls back to
-    /// `material` when the runtime lacks those classes. `material`: NSVisualEffectView only.
-    var backdrop: Backdrop = .layer
+    /// `material`: native NSVisualEffectView (.underWindowBackground, .behindWindow) on a standard
+    /// opaque NSWindow (like Toxo). `layer`: the sidebar's behind-window blur is a CABackdropLayer
+    /// with Core Animation's private gaussian CAFilter (ShellView), calibrated against Arc.
+    var backdrop: Backdrop = .material
     /// `live` (Arc's, #613): ⌘S resizes the page every frame of the sidebar's slide. `frozen` (#317): the page is
     /// sized once for where it ends up and the card slides over it.
     var sidebarSlide: SidebarSlidePages = .arcs
 
-    init(backdrop: Backdrop = .layer, sidebarSlide: SidebarSlidePages = .arcs) {
+    init(backdrop: Backdrop = .material, sidebarSlide: SidebarSlidePages = .arcs) {
         self.backdrop = backdrop
         self.sidebarSlide = sidebarSlide
     }
