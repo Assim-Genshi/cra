@@ -1,0 +1,93 @@
+name: Build Cra
+
+on:
+  push:
+    branches: ["**", "!main"]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  workflow_dispatch:
+    inputs:
+      config:
+        description: Build configuration
+        type: choice
+        options: [release, debug]
+        default: release
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Cra.app
+    runs-on: macos-26
+    env:
+      BUILD_CONFIG: ${{ github.event.inputs.config || 'release' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache the engine
+        uses: actions/cache@v6
+        with:
+          path: vendor/engine
+          key: engine-${{ runner.arch }}-${{ hashFiles('scripts/fetch-engine.sh') }}
+
+      - name: Cache Sparkle
+        uses: actions/cache@v6
+        with:
+          path: vendor/sparkle
+          key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
+
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app icon
+        uses: actions/cache@v6
+        with:
+          path: build/app-icon-cache
+          key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
+
+      - name: Composed icons' stamp
+        id: layered
+        run: echo "stamp=$(scripts/layered-app-icons.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the composed icons
+        uses: actions/cache@v6
+        with:
+          path: build/layered-app-icons
+          key: layered-icons-${{ steps.layered.outputs.stamp }}
+
+      - name: Restore SwiftPM build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/swiftpm-engine-arm64
+            build/swift-bin-paths
+          key: cra-build-${{ env.BUILD_CONFIG }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
+          restore-keys: cra-build-${{ env.BUILD_CONFIG }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-
+
+      - name: Build Cra.app (${{ env.BUILD_CONFIG }})
+        run: scripts/build.sh "${{ env.BUILD_CONFIG }}"
+
+      - name: Save SwiftPM build cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/swiftpm-engine-arm64
+            build/swift-bin-paths
+          key: cra-build-${{ env.BUILD_CONFIG }}-${{ runner.arch }}-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
+
+      - name: Verify and package Cra.app
+        run: |
+          codesign --verify --deep --strict --verbose=2 build/Cra.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/Cra.app/Contents/Info.plist
+          ditto -c -k --keepParent build/Cra.app build/Cra.app.zip
+
+      - name: Upload Cra.app artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Cra-${{ env.BUILD_CONFIG }}.app
+          path: build/Cra.app.zip
