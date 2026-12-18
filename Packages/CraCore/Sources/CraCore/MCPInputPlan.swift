@@ -22,13 +22,17 @@ public enum MCPInputPlan {
         let length = max(1, distance)
         let control = CGPoint(x: (start.x + end.x) / 2 - (end.y - start.y) / length * bend,
                               y: (start.y + end.y) / 2 + (end.x - start.x) / length * bend)
+        let stepDelay = duration / Double(steps)
         return (1...steps).map { index in
             let fraction = Double(index) / Double(steps)
-            let t = fraction * fraction * (3 - 2 * fraction)
+            let t = CGFloat(fraction * fraction * (3 - 2 * fraction))
             let u = 1 - t
-            return Move(point: CGPoint(x: u * u * start.x + 2 * u * t * control.x + t * t * end.x,
-                                       y: u * u * start.y + 2 * u * t * control.y + t * t * end.y),
-                        delay: duration / Double(steps))
+            let uu = u * u
+            let twoUT = 2 * u * t
+            let tt = t * t
+            let x = uu * start.x + twoUT * control.x + tt * end.x
+            let y = uu * start.y + twoUT * control.y + tt * end.y
+            return Move(point: CGPoint(x: x, y: y), delay: stepDelay)
         }
     }
 

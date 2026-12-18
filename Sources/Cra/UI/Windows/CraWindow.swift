@@ -322,11 +322,52 @@ final class CraWindow: NSWindow {
     /// Out of the window, hidden buttons can't take a press on any macOS.
     private var trafficLightsParked = false
     private static let parkedShift: CGFloat = 1000
+    private var placingTrafficLights = false
+    private var observedTrafficLightViews = false
+    private var trafficLightObservers: [NSObjectProtocol] = []
+    private var titleObservation: NSKeyValueObservation?
+
+    deinit {
+        trafficLightObservers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     private func parkTrafficLights(_ parked: Bool) {
         guard parked != trafficLightsParked else { return }
         trafficLightsParked = parked
         positionTrafficLights()
+    }
+
+    private func observeTrafficLightViewsIfNeeded() {
+        guard !observedTrafficLightViews else { return }
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
+        guard buttons.count == 3,
+              let bar = buttons[0].superview,
+              let container = bar.superview,
+              bar.window === self
+        else { return }
+        observedTrafficLightViews = true
+        let centre = NotificationCenter.default
+        for name in [
+            NSWindow.didResizeNotification,
+            NSWindow.didEndLiveResizeNotification,
+            NSWindow.didBecomeKeyNotification,
+            NSWindow.didResignKeyNotification,
+            NSWindow.didExitFullScreenNotification,
+            NSWindow.didChangeScreenNotification,
+        ] {
+            trafficLightObservers.append(centre.addObserver(forName: name, object: self, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.positionTrafficLights() }
+            })
+        }
+        titleObservation = observe(\.title, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.positionTrafficLights() }
+        }
+        for view in [container, bar] + buttons {
+            view.postsFrameChangedNotifications = true
+            trafficLightObservers.append(centre.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.positionTrafficLights() }
+            })
+        }
     }
 
     override func layoutIfNeeded() {
@@ -342,10 +383,37 @@ final class CraWindow: NSWindow {
 
     /// Also from the shell's layout while the sidebar is on the right, where the lights go with it.
     func positionTrafficLights() {
+        guard !placingTrafficLights else { return }
+        placingTrafficLights = true
+        defer { placingTrafficLights = false }
+
         // Full screen is the system's to place, except lights still out of the window (#449).
         let fullScreen = styleMask.contains(.fullScreen)
         // The system's spacing between the buttons stays (20 pt on macOS 15, 23 on 26, #445).
         let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { standardWindowButton($0) }
+        observeTrafficLightViewsIfNeeded()
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        if !fullScreen && !leavingFullScreen,
+           buttons.count == 3,
+           let bar = buttons[0].superview,
+           let container = bar.superview,
+           bar.window === self {
+            let height = CraMetrics.titleAreaHeight
+            var containerFrame = container.frame
+            if containerFrame.height != height || containerFrame.maxY != frame.height {
+                containerFrame.size.height = height
+                containerFrame.origin.y = frame.height - height
+                container.frame = containerFrame
+            }
+            if bar.frame != container.bounds {
+                bar.frame = container.bounds
+            }
+        }
+
         // In the sidebar's top row, wherever the sidebar docks (#464). Parked lights wait left of the
         // window whatever the side (#449: 1000 pt left of a right-hand sidebar's would still be inside),
         // and full screen's come back to the system's left-hand spot.

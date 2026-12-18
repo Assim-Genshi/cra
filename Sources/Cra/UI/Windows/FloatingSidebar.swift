@@ -1636,8 +1636,8 @@ final class FloatingSidebarController {
 
     func reposition() {
         guard isShown, let p = panel else { return }
-        p.setFrame(panelFrame, display: true)
-        shadowPanel?.setFrame(shadowPanelFrame, display: true)
+        if p.frame != panelFrame { p.setFrame(panelFrame, display: false) }
+        if let shadow = shadowPanel, shadow.frame != shadowPanelFrame { shadow.setFrame(shadowPanelFrame, display: false) }
         clipToWindow()
         CATransaction.begin()
         CATransaction.setDisableActions(true)

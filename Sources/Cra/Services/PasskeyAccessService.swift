@@ -53,9 +53,11 @@ final class PasskeyAccessService {
     }
 
     nonisolated static var deviceConfigured: Bool? {
+        #if compiler(>=6.2)
         if #available(macOS 26.2, *) {
             return ASAuthorizationWebBrowserPublicKeyCredentialManager.isDeviceConfiguredForPasskeys
         }
+        #endif
         return nil
     }
 

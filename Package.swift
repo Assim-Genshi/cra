@@ -31,24 +31,26 @@ let engineFrameworks = Context.environment["CRA_ENGINE_FRAMEWORKS"] ?? "\(Contex
 // scripts/build.sh copies Sparkle.framework into Cra.app/Contents/Frameworks.
 let sparkleRoot = "\(Context.packageDirectory)/vendor/sparkle"
 
-let package = Package(
-    name: "Cra",
-    platforms: [.macOS(.v14)],
-    products: [
-        .executable(name: "Cra", targets: ["Cra"]),
-    ] + (chromiumEngine ? [] : [.executable(name: "CraHelper", targets: ["CraHelper"])]) + [
-        .executable(name: "CraPluginHost", targets: ["CraPluginHost"]),
-        // Loaded by the Dock, not by Cra; scripts/build.sh wraps it in
-        // Cra.app/Contents/PlugIns/CraDockTile.docktileplugin.
-        .library(name: "CraDockTile", type: .dynamic, targets: ["CraDockTile"]),
-    ],
-    // Models and decisions that need no AppKit or CEF, with tests that run without vendor/cef.
-    dependencies: [.package(path: "Packages/CraCore")],
-    targets: [
-        .executableTarget(name: "CraPluginHost", path: "Sources/CraPluginHost",
-                          linkerSettings: [.linkedFramework("JavaScriptCore")]),
-    ] + (chromiumEngine ? [
-        // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header.
+var products: [Product] = [
+    .executable(name: "Cra", targets: ["Cra"]),
+]
+if !chromiumEngine {
+    products.append(.executable(name: "CraHelper", targets: ["CraHelper"]))
+}
+products += [
+    .executable(name: "CraPluginHost", targets: ["CraPluginHost"]),
+    // Loaded by the Dock, not by Cra; scripts/build.sh wraps it in
+    // Cra.app/Contents/PlugIns/CraDockTile.docktileplugin.
+    .library(name: "CraDockTile", type: .dynamic, targets: ["CraDockTile"]),
+]
+
+var targets: [Target] = [
+    .executableTarget(name: "CraPluginHost", path: "Sources/CraPluginHost",
+                      linkerSettings: [.linkedFramework("JavaScriptCore")]),
+]
+if chromiumEngine {
+    // The bridge lives in Chrome's framework (engine/chromium/cra/bridge.mm); this target is its header.
+    targets.append(
         .target(
             name: "CraCEF",
             path: "Sources/CraCEF",
@@ -62,8 +64,10 @@ let package = Package(
                 .unsafeFlags(["-F", engineFrameworks, "-Xlinker", "-weak_framework", "-Xlinker", "Cra Framework"]),
                 .linkedFramework("AppKit"),
             ]
-        ),
-    ] : [
+        )
+    )
+} else {
+    targets += [
         // Objective-C++ bridge between Swift and CEF.
         .target(
             name: "CraCEF",
@@ -97,23 +101,33 @@ let package = Package(
                 .linkedFramework("IOSurface"),
             ]
         ),
-    ]) + [
-        // Dock tile plug-in: keeps the icon picked in Settings after Cra quits.
-        .target(
-            name: "CraDockTile",
-            path: "Sources/CraDockTile",
-            linkerSettings: [.linkedFramework("AppKit")]
-        ),
-        // The browser itself: AppKit window, SwiftUI sidebar and command bar.
-        .executableTarget(
-            name: "Cra",
-            dependencies: ["CraCEF", .product(name: "CraCore", package: "CraCore")],
-            path: "Sources/Cra",
-            swiftSettings: [.unsafeFlags(["-F", sparkleRoot]), .unsafeFlags(["-Onone"], .when(configuration: .debug))],
-            linkerSettings: [.unsafeFlags(["-F", sparkleRoot, "-Xlinker", "-weak_framework", "-Xlinker", "Sparkle",
-                                           "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
-        ),
-    ],
+    ]
+}
+targets += [
+    // Dock tile plug-in: keeps the icon picked in Settings after Cra quits.
+    .target(
+        name: "CraDockTile",
+        path: "Sources/CraDockTile",
+        linkerSettings: [.linkedFramework("AppKit")]
+    ),
+    // The browser itself: AppKit window, SwiftUI sidebar and command bar.
+    .executableTarget(
+        name: "Cra",
+        dependencies: ["CraCEF", .product(name: "CraCore", package: "CraCore")],
+        path: "Sources/Cra",
+        swiftSettings: [.unsafeFlags(["-F", sparkleRoot]), .unsafeFlags(["-Onone"], .when(configuration: .debug))],
+        linkerSettings: [.unsafeFlags(["-F", sparkleRoot, "-Xlinker", "-weak_framework", "-Xlinker", "Sparkle",
+                                       "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+    ),
+]
+
+let package = Package(
+    name: "Cra",
+    platforms: [.macOS(.v14)],
+    products: products,
+    // Models and decisions that need no AppKit or CEF, with tests that run without vendor/cef.
+    dependencies: [.package(path: "Packages/CraCore")],
+    targets: targets,
     swiftLanguageVersions: [.v5],
     cxxLanguageStandard: .cxx20
 )

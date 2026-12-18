@@ -35,7 +35,10 @@ enum PageHostWindows {
         if CraCEFRuntime.isPageWindow(window) {
             fit(window)
         } else {
-            for child in window.childWindows ?? [] where CraCEFRuntime.isPageWindow(child) { fit(child) }
+            for child in window.childWindows ?? [] where CraCEFRuntime.isPageWindow(child) {
+                let target = PageHostStrip.frame(over: window.frame)
+                if child.frame.size != target.size { fit(child) }
+            }
         }
     }
 

@@ -459,6 +459,17 @@ final class ShellView: NSView {
     /// The window is opaque where nothing behind it shows through (WindowOpacity), so macOS stops compositing what's
     /// behind it. Runs once the backdrop is drawn: an inactive or Reduce transparency window draws a flat fill.
     private func refreshSpaceWindowBackground() {
+        guard usesBackdropLayer || swipedBackdrop != nil else {
+            // Native NSVisualEffectView (.underWindowBackground, .behindWindow) blurs behind an opaque NSWindow
+            // without forcing isOpaque = false / .clear or spawning a drawn shadow panel.
+            let color = spaceWindowBackground ?? .windowBackgroundColor
+            if window?.isOpaque != true {
+                window?.isOpaque = true
+                onOpacityChange?()
+            }
+            if window?.backgroundColor != color { window?.backgroundColor = color }
+            return
+        }
         let swiping = swipedBackdrop != nil
         let opaque = WindowOpacity.opaque(backdrop: drawnBackdrop, swiping: swiping,
                                           hasSolidBackground: spaceWindowBackground != nil)
@@ -600,13 +611,14 @@ final class ShellView: NSView {
         } else {
             drawnBackdrop = nil
             backdropHost.isHidden = true
-            vibrancyLift.isHidden = false
+            vibrancyLift.isHidden = true
             vibrancy.isHidden = !(vibrantLight || vibrantDark)
         }
         refreshSpaceWindowBackground()
-        vibrancy.material = vibrantDark ? .underWindowBackground : t.material
-        vibrancy.state = (t.forceActiveBlur || windowActive) ? .active : .inactive
-        vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
+        vibrancy.material = .underWindowBackground
+        vibrancy.blendingMode = .behindWindow
+        vibrancy.state = .active
+        vibrancy.appearance = nil
     }
     var statusVisible = false
     var findVisible = false
